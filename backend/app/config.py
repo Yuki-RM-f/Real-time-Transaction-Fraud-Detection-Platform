@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     app_name: str = "实时交易欺诈检测平台"
     api_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./data/runtime/fraud_platform.sqlite3"
-    redis_url: str = "redis://redis:6379/0"
+    redis_url: str = "redis://127.0.0.1:6379/0"
     artifact_dir: Path = Path("data/model_artifacts/hgt_cuda_20260502_v2")
     seed_on_startup: bool = True
     seed_limit: int = Field(default=5000, ge=1)

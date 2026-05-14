@@ -4,9 +4,10 @@
 
 ## 技术栈
 
-- 后端：FastAPI、SQLAlchemy、Alembic、PostgreSQL、Redis。
+- 后端：FastAPI、SQLAlchemy、Alembic。默认使用 SQLite，可通过环境变量切换到宿主机 PostgreSQL。
 - 前端：React、TypeScript、Ant Design、Recharts、Vite。
-- 部署：Docker Compose，包含 `postgres`、`redis`、`backend`、`frontend`。
+- 缓存：默认读取宿主机 Redis；Redis 不可用时自动回退到数据库查询，不阻塞启动。
+- 部署：本地使用 Python + Node.js 直接启动，服务器使用 systemd + nginx，不依赖 Docker。
 - 模型产物：已复制当前最佳 HGT/CUDA 最小可演示集合到 `data/model_artifacts/hgt_cuda_20260502_v2/`。
 
 ## 模型与数据说明
@@ -39,35 +40,215 @@ data/model_artifacts/hgt_cuda_20260502_v2/
 | F1 | 0.717888 |
 | Top 10% 审核召回 | 0.894193 |
 
-## 本地运行
+## 环境要求
 
-### Docker Compose
+- Python 3.12 或更高版本。
+- Node.js 22 和 npm 10 或更高版本。
+- 服务器部署时需要 Linux、systemd 和 nginx。
+- 可选：Redis 7+、PostgreSQL 16+。
 
-需要先安装 Docker、Node/npm 由 Docker 镜像内处理。
+## 环境变量
+
+建议从仓库根目录复制一份配置文件：
 
 ```powershell
-docker compose up --build
+Copy-Item .env.example .env
+```
+
+默认变量如下：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./data/runtime/fraud_platform.sqlite3` | 最小可运行路径；首次启动自动建表并导入种子数据。 |
+| `REDIS_URL` | `redis://127.0.0.1:6379/0` | Redis 未启动时缓存自动降级，不影响接口可用性。 |
+| `ARTIFACT_DIR` | `data/model_artifacts/hgt_cuda_20260502_v2` | 模型产物目录。 |
+| `SEED_ON_STARTUP` | `true` | 启动时自动导入演示数据。 |
+| `SEED_LIMIT` | `5000` | 启动种子导入上限。 |
+| `VITE_API_BASE_URL` | `/api/v1` | 前端生产环境默认通过同源路径访问 API，不需要填写 ECS 公网 IP。 |
+| `VITE_DEV_PROXY_TARGET` | `http://localhost:8000` | 仅用于 `npm run dev` 的本地开发代理目标。 |
+| `VITE_DEV_SERVER_HOST` | `0.0.0.0` | 前端开发服务器监听地址。 |
+| `VITE_DEV_SERVER_PORT` | `5173` | 前端开发服务器端口。 |
+
+说明：
+
+- 根目录 `.env` 同时作为后端配置和前端 Vite 环境变量来源。
+- 生产部署默认保持 `VITE_API_BASE_URL=/api/v1`，由 nginx 统一把 `/api` 反代到本机后端；不要把它改成 `http://<ECS公网IP>:8504/api/v1`，除非你明确不再走同源反代。
+- `VITE_DEV_PROXY_TARGET` 只影响本地 `npm run dev`，如果你把后端调试端口改成其他值，需要同步修改这一项。
+
+如果服务器已经安装宿主机 PostgreSQL 或 Redis，可以在 `.env` 中改为：
+
+```dotenv
+DATABASE_URL=postgresql+psycopg://fraud:fraud@localhost:5432/fraud_platform
+REDIS_URL=redis://localhost:6379/0
+```
+
+## 本地调试
+
+### 1. 安装后端依赖
+
+在仓库根目录执行：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r backend\requirements.txt
+Copy-Item .env.example .env -Force
+```
+
+### 2. 启动后端
+
+继续在仓库根目录执行：
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.main:app --app-dir backend --host localhost --port 8000
+```
+
+首次启动会自动建表并导入 HGT 分数种子数据。
+
+### 3. 启动前端
+
+打开第二个终端，进入前端目录执行：
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev
 ```
 
 访问地址：
 
-- 前端平台：http://127.0.0.1:5173
-- 后端 Swagger：http://127.0.0.1:8000/docs
-- 健康检查：http://127.0.0.1:8000/health
+- 前端平台：<http://localhost:5173>
+- 后端 Swagger：<http://localhost:8000/docs>
+- 健康检查：<http://localhost:8000/health>
 
-### 后端单独运行
+### 4. 构建前端产物
 
-当前机器可用 Python 路径时，可以用 SQLite 跑后端演示和测试：
+需要发布或预览静态资源时执行：
 
 ```powershell
-python -m pip install -r backend\requirements.txt
-$env:PYTHONPATH = "backend"
-$env:DATABASE_URL = "sqlite:///./data/runtime/fraud_platform.sqlite3"
-$env:ARTIFACT_DIR = "data/model_artifacts/hgt_cuda_20260502_v2"
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+Set-Location frontend
+npm run build
+npm run preview
 ```
 
-首次启动会自动建表并导入 HGT 分数种子数据。
+生产预览默认使用 Vite 的 preview 服务，仅用于本机检查构建结果；正式部署请使用下方的 nginx + systemd 方案。
+
+## 阿里云 ECS 部署
+
+以下样板适用于阿里云 ECS Linux 服务器，默认部署目录为 `/srv/realtime-fraud-platform`。如果你的目录、用户或虚拟环境路径不同，需要同步修改 [deploy/systemd/realtime-fraud-platform-backend.service](deploy/systemd/realtime-fraud-platform-backend.service) 和 [deploy/nginx/realtime-fraud-platform.conf](deploy/nginx/realtime-fraud-platform.conf)。
+
+在下面所有示例地址中，`<ECS公网IP>` 是占位符。部署时必须先把它替换成阿里云 ECS 控制台显示的实际公网 IP；如果实例当前没有公网 IP 或 EIP，需要先在阿里云侧完成分配与绑定。
+
+最终远程访问地址：`http://<ECS公网IP>:8504`
+
+本机调试地址：
+
+- 前端站点：<http://localhost:8504>
+- 后端 Swagger：<http://localhost:8000/docs>
+- 健康检查：<http://localhost:8000/health>
+
+公网开放范围：
+
+- 仅开放前端站点入口 `http://<ECS公网IP>:8504`
+- 后端 `8000` 端口、Swagger 和 `/health` 仅保留服务器本机调试使用，不直接对公网开放
+
+### 1. 准备服务器环境
+
+- 确认 ECS 已安装 Python 3.12+、Node.js 22+、npm 10+、nginx 和 systemd。
+- 把仓库上传或拉取到 `/srv/realtime-fraud-platform`。
+- 如果你需要 PostgreSQL 或 Redis，请先在 ECS 上安装并启动这些服务；否则可直接使用默认 SQLite。
+
+### 2. 准备运行环境
+
+```bash
+cd /srv/realtime-fraud-platform
+python3 -m venv .venv
+. .venv/bin/activate
+pip install --upgrade pip
+pip install -r backend/requirements.txt
+cp .env.example .env
+```
+
+按需编辑 `.env`。如果只需要最小可运行环境，可以继续使用 SQLite；如果已经安装宿主机 PostgreSQL 或 Redis，再修改相应连接串。
+
+### 3. 构建前端
+
+```bash
+cd /srv/realtime-fraud-platform/frontend
+npm install
+npm run build
+```
+
+构建后的静态文件会输出到 `frontend/dist/`，由 nginx 直接提供。
+
+### 4. 安装并启动后端 systemd 服务
+
+```bash
+sudo cp /srv/realtime-fraud-platform/deploy/systemd/realtime-fraud-platform-backend.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now realtime-fraud-platform-backend
+sudo systemctl status realtime-fraud-platform-backend
+```
+
+推荐额外校验一次 unit 文件：
+
+```bash
+sudo systemd-analyze verify /etc/systemd/system/realtime-fraud-platform-backend.service
+```
+
+该服务默认把后端绑定到 `127.0.0.1:8000`，这是刻意设计，用于避免后端 API 和 Swagger 直接暴露到 ECS 公网。
+
+### 5. 安装并启用 nginx 站点
+
+```bash
+sudo cp /srv/realtime-fraud-platform/deploy/nginx/realtime-fraud-platform.conf /etc/nginx/sites-available/realtime-fraud-platform.conf
+sudo ln -sf /etc/nginx/sites-available/realtime-fraud-platform.conf /etc/nginx/sites-enabled/realtime-fraud-platform.conf
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+如果服务器使用其他 nginx 目录布局，请按发行版调整复制路径。默认配置会监听 `8504` 端口，把 `/api` 代理到 `127.0.0.1:8000`，把 `/health` 限制为仅本机访问，其余请求直接返回 `frontend/dist/` 中的静态资源。
+
+### 6. 放行阿里云安全组和服务器防火墙
+
+需要同时满足下面两项，否则浏览器无法从外网访问：
+
+1. 在阿里云 ECS 安全组入方向规则中放行 `TCP 8504`。
+2. 如果服务器启用了本机防火墙，也要放行 `8504/tcp`。
+
+常见示例：
+
+```bash
+# Ubuntu / Debian (ufw)
+sudo ufw allow 8504/tcp
+
+# CentOS / RHEL / Rocky / AlmaLinux (firewalld)
+sudo firewall-cmd --permanent --add-port=8504/tcp
+sudo firewall-cmd --reload
+```
+
+### 7. 部署验证
+
+先在 ECS 本机验证：
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -I http://127.0.0.1:8504
+```
+
+再从你的本地电脑浏览器访问：
+
+- `http://<ECS公网IP>:8504`
+
+如果你需要从本地电脑临时查看 Swagger，又不想把 `8000` 暴露到公网，可以建立 SSH 隧道：
+
+```bash
+ssh -L 8000:127.0.0.1:8000 <用户名>@<ECS公网IP>
+```
+
+建立隧道后，在你自己的浏览器打开 `http://localhost:8000/docs` 即可。
 
 ## 前端页面
 
@@ -159,15 +340,24 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 
 ## 测试
 
+后端测试与语法校验：
+
 ```powershell
 python -m pytest -q
 python -m compileall backend
 ```
 
-如果要验证前端构建，需要安装 Node/npm 后执行：
+前端构建校验：
 
 ```powershell
-cd frontend
+Set-Location frontend
 npm install
 npm run build
+```
+
+服务器配置校验：
+
+```bash
+sudo systemd-analyze verify /etc/systemd/system/realtime-fraud-platform-backend.service
+sudo nginx -t
 ```

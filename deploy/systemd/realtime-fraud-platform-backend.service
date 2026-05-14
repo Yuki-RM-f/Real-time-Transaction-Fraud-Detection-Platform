@@ -1,0 +1,16 @@
+[Unit]
+Description=Realtime Fraud Platform Backend
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/realtime-fraud-platform
+EnvironmentFile=-/srv/realtime-fraud-platform/.env
+ExecStart=/srv/realtime-fraud-platform/.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
