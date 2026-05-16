@@ -7,7 +7,7 @@
 - 后端：FastAPI、SQLAlchemy、Alembic。默认使用 SQLite，可通过环境变量切换到宿主机 PostgreSQL。
 - 前端：React、TypeScript、Ant Design、Recharts、Vite。
 - 缓存：默认读取宿主机 Redis；Redis 不可用时自动回退到数据库查询，不阻塞启动。
-- 部署：本地使用 Python + Node.js 直接启动，服务器使用 systemd + nginx，不依赖 Docker。
+- 部署：本地使用 Python + Node.js 直接启动，服务器使用 systemd + nginx。
 - 模型产物：已复制当前最佳 HGT/CUDA 最小可演示集合到 `data/model_artifacts/hgt_cuda_20260502_v2/`。
 
 ## 模型与数据说明
@@ -29,6 +29,8 @@ data/model_artifacts/hgt_cuda_20260502_v2/
 ├─ gnn_config.json
 └─ feature_schema.json
 ```
+
+ECS 分支需要随代码提交运行所需的模型/数据产物。新增或替换 `ARTIFACT_DIR` 时，需要同步提交对应目录；`data/runtime/`、日志、缓存和本地数据库仍然作为运行时生成物保留在忽略列表中。
 
 当前最佳 HGT/CUDA 指标来自 `metrics.json`：
 

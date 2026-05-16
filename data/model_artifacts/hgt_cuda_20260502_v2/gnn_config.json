@@ -1,0 +1,26 @@
+{
+  "label_col": "label",
+  "time_col": "event_time",
+  "output_dir": "artifacts\\ieee-cis-full-20260502-hgt-cuda-cache-optimized-v2",
+  "train_size": 0.6,
+  "valid_size": 0.2,
+  "review_rate": 0.1,
+  "random_state": 42,
+  "device": "cuda",
+  "epochs": 8,
+  "batch_size": 32768,
+  "hidden_channels": 32,
+  "num_layers": 2,
+  "num_heads": 2,
+  "dropout": 0.2,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "num_neighbors": [
+    5,
+    3
+  ],
+  "loader_num_workers": 0,
+  "log_every_batches": 10,
+  "prediction_scope": "valid-test",
+  "pin_memory": true
+}

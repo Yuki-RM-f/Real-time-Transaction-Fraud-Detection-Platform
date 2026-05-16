@@ -12,7 +12,7 @@ frontend/node_modules/
 frontend/dist/
 dist/
 data/runtime/
-data/model_artifacts/
+data/model_artifacts/*
 logs/
 *.sqlite3
 *.pt
@@ -21,4 +21,7 @@ logs/
 *.parquet
 *.tsbuildinfo
 *.log
+# ECS branch must include deployable model/data artifacts.
+!data/model_artifacts/
+!data/model_artifacts/**
 .DS_Store

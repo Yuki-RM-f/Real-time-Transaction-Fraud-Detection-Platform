@@ -1,0 +1,21 @@
+{
+  "average_precision": 0.7468343336933502,
+  "roc_auc": 0.9685478002325805,
+  "precision": 0.7698591549295775,
+  "recall": 0.6724901574803149,
+  "f1": 0.7178881008668242,
+  "ks": 0.8256461986491193,
+  "precision_at_review_rate": 0.3076792820252307,
+  "recall_at_review_rate": 0.8941929133858267,
+  "model_type": "hgt",
+  "device": "cuda",
+  "epochs": 8.0,
+  "train_rows": 354324.0,
+  "valid_rows": 118108.0,
+  "test_rows": 118108.0,
+  "threshold": 0.9355830550193787,
+  "gnn_node_type_count": 11.0,
+  "gnn_edge_type_count": 46.0,
+  "gnn_transaction_feature_count": 652.0,
+  "neighbor_sampling": true
+}
